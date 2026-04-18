@@ -1,10 +1,9 @@
 <script setup>
-import { ref, nextTick } from 'vue';
-import { ElMessage } from 'element-plus';
-import { Plus } from '@element-plus/icons-vue';
+import { ref, nextTick, computed } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { Plus, Edit, Delete } from '@element-plus/icons-vue';
 import ChannelSelect from '@/views/article/components/ChannelSelect.vue';
-import { QuillEditor } from '@vueup/vue-quill';
-import '@vueup/vue-quill/dist/vue-quill.snow.css';
+import ChapterEdit from '@/views/article/components/ChapterEdit.vue';
 
 const emit = defineEmits(['add-article', 'edit-article']);
 const props = defineProps({
@@ -20,31 +19,62 @@ const props = defineProps({
 
 const drawer = ref(false);
 const formRef = ref(null);
+const chapterEditRef = ref(null);
 const defaultForm = {
     title: '',
     cate_id: '',
-    cover_img: '',
-    content: ''
+    cover_img: ''
 };
 const formModel = ref({ ...defaultForm });
 const imageUrl = ref('');
+const currentArticleId = ref(null);
+
+// 章节列表数据
+const chapterList = ref([]);
+const chapterCurrentPage = ref(1);
+const chapterPageSize = ref(5);
+const chapterTotal = ref(0);
+
+const filterChapterList = computed(() => {
+    chapterTotal.value = chapterList.value.length;
+    const maxPage = Math.ceil(chapterTotal.value / chapterPageSize.value);
+    if (chapterCurrentPage.value > maxPage) {
+        chapterCurrentPage.value = maxPage > 0 ? maxPage : 1;
+    }
+    const start = (chapterCurrentPage.value - 1) * chapterPageSize.value;
+    return chapterList.value.slice(start, start + chapterPageSize.value);
+});
+
+const handleChapterSizeChange = (newSize) => {
+    chapterPageSize.value = newSize;
+    chapterCurrentPage.value = 1;
+};
+
+const handleChapterPageChange = (newPage) => {
+    chapterCurrentPage.value = newPage;
+};
 
 const open = (row = null) => {
     drawer.value = true;
     imageUrl.value = '';
+    chapterList.value = [];
+    chapterCurrentPage.value = 1;
     
     if (formRef.value) {
         formRef.value.clearValidate();
     }
 
     if (row?.id) {
+        currentArticleId.value = row.id;
         formModel.value = {
             id: row.id,
             title: row.title || '',
             cate_id: row.cate_name || '',
-            cover_img: row.cover_img || '',
-            content: row.content || ''
+            cover_img: row.cover_img || ''
         };
+        
+        // 加载该文章的章节数据（从 localStorage 或模拟数据）
+        loadChapters(row.id);
         
         if (formModel.value.cover_img) {
             if (formModel.value.cover_img instanceof File) {
@@ -54,6 +84,7 @@ const open = (row = null) => {
             }
         }
     } else {
+        currentArticleId.value = Date.now();
         formModel.value = { ...defaultForm };
         imageUrl.value = '';
     }
@@ -62,6 +93,28 @@ const open = (row = null) => {
         const titleInput = document.querySelector('.el-drawer .el-input__inner');
         if (titleInput) titleInput.focus();
     });
+};
+
+// 加载章节数据
+const loadChapters = (articleId) => {
+    const storedChapters = localStorage.getItem(`chapters_${articleId}`);
+    if (storedChapters) {
+        chapterList.value = JSON.parse(storedChapters);
+    } else {
+        // 模拟一些章节数据
+        chapterList.value = [
+            { id: 1, title: '第一章：序章', state: '发布', pub_date: '2023-10-01', content: '<p>这是第一章的内容...</p>' },
+            { id: 2, title: '第二章：开端', state: '编辑中', pub_date: '2023-10-02', content: '<p>这是第二章的内容...</p>' },
+            { id: 3, title: '第三章：发展', state: '发布', pub_date: '2023-10-03', content: '<p>这是第三章的内容...</p>' }
+        ];
+    }
+};
+
+// 保存章节数据到 localStorage
+const saveChapters = () => {
+    if (currentArticleId.value) {
+        localStorage.setItem(`chapters_${currentArticleId.value}`, JSON.stringify(chapterList.value));
+    }
 };
 
 const onSelectFile = (uploadFile) => {
@@ -87,8 +140,72 @@ const removeImage = () => {
     formModel.value.cover_img = '';
 };
 
-// 去掉表单验证逻辑，直接提交
+// 新增章节
+const onAddChapter = () => {
+    chapterEditRef.value.open(currentArticleId.value);
+};
+
+// 编辑章节
+const onEditChapter = (row) => {
+    chapterEditRef.value.open(currentArticleId.value, row);
+};
+
+// 删除章节
+const onDelChapter = (row) => {
+    ElMessageBox.confirm(`确定删除章节《${row.title}》吗？`, '提示', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+    }).then(() => {
+        handleDeleteChapter(row.id);
+    }).catch(() => {});
+};
+
+const handleDeleteChapter = (id) => {
+    const currentPageBeforeDelete = chapterCurrentPage.value;
+    chapterList.value = chapterList.value.filter(item => item.id !== id);
+    chapterTotal.value = chapterList.value.length;
+    const itemsOnCurrentPage = filterChapterList.value.length;
+    if (itemsOnCurrentPage === 0 && currentPageBeforeDelete > 1) {
+        chapterCurrentPage.value = currentPageBeforeDelete - 1;
+    }
+    saveChapters();
+    ElMessage({
+        message: '章节删除成功',
+        type: 'success'
+    });
+};
+
+// 添加章节回调
+const handleAddChapter = (newChapter) => {
+    chapterList.value.unshift(newChapter);
+    chapterTotal.value = chapterList.value.length;
+    saveChapters();
+};
+
+// 编辑章节回调
+const handleEditChapter = (updatedChapter) => {
+    const index = chapterList.value.findIndex(item => item.id === updatedChapter.id);
+    if (index !== -1) {
+        chapterList.value.splice(index, 1, updatedChapter);
+    }
+    saveChapters();
+};
+
+// 修改章节状态
+const toggleChapterState = (row) => {
+    const newState = row.state === '发布' ? '编辑中' : '发布';
+    row.state = newState;
+    saveChapters();
+    ElMessage.success(`章节状态已修改为"${newState}"`);
+};
+
 const onPublish = (state) => {
+    if (!formModel.value.title.trim()) {
+        ElMessage.error('请输入文章标题');
+        return;
+    }
+    
     formModel.value.state = state;
     const newArticle = { ...formModel.value };
     
@@ -97,7 +214,7 @@ const onPublish = (state) => {
     newArticle.pub_date = new Date().toISOString().split('T')[0];
 
     if (!newArticle.id) {
-        newArticle.id = Date.now();
+        newArticle.id = currentArticleId.value;
         emit('add-article', newArticle);
         ElMessage.success(state === '已发布' ? '文章发布成功' : '文章存稿成功');
     } else {
@@ -105,6 +222,9 @@ const onPublish = (state) => {
         ElMessage.success(state === '已发布' ? '文章编辑并发布成功' : '文章编辑并存稿成功');
     }
 
+    // 保存章节数据
+    saveChapters();
+    
     drawer.value = false;
     formModel.value = { ...defaultForm };
     imageUrl.value = '';
@@ -117,10 +237,9 @@ defineExpose({ open });
     <el-drawer 
         v-model="drawer" 
         :title="formModel.id ? '编辑文章' : '添加文章'" 
-        size="70%"
+        size="80%"
         destroy-on-close
     >
-        <!-- 去掉表单的 :rules 验证规则 -->
         <el-form 
             :model="formModel" 
             ref="formRef" 
@@ -163,26 +282,63 @@ defineExpose({ open });
                 <div class="upload-hint">支持JPG、PNG格式，大小不超过2MB（完整显示无裁剪）</div>
             </el-form-item>
             
-            <!-- 去掉文章内容的 prop 属性和验证 -->
-            <el-form-item label="文章内容">
-                <div class="editor-container">
-                    <quill-editor 
-                        v-model="formModel.content" 
-                        content-type="html" 
-                        theme="snow"
-                        :options="{
-                            placeholder: '请输入文章内容...',
-                            modules: {
-                                toolbar: [
-                                    ['bold', 'italic', 'underline', 'strike'],
-                                    [{ 'header': [1, 2, 3, false] }],
-                                    [{ 'list': 'ordered' }, { 'list': 'bullet' }],
-                                    [{ 'align': [] }],
-                                    ['link', 'image']
-                                ]
-                            }
-                        }"
-                    />
+            <!-- 章节列表板块 -->
+            <el-form-item>
+                <div class="chapter-section">
+                    <div class="section-header">
+                        <span class="section-title">章节列表</span>
+                        <el-button type="primary" @click="onAddChapter" :icon="Plus">新增章节</el-button>
+                    </div>
+                    
+                    <el-table :data="filterChapterList" style="width: 100%;" class="chapter-table">
+                        <el-table-column prop="title" label="章节标题">
+                            <template #default="{row}">
+                                <el-link type="primary">
+                                    {{ row.title }}
+                                </el-link>
+                            </template>
+                        </el-table-column>
+                        <el-table-column prop="state" label="章节状态" width="120">
+                            <template #default="{row}">
+                                <el-tag :type="row.state === '发布' ? 'success' : 'info'" effect="plain">
+                                    {{ row.state }}
+                                </el-tag>
+                            </template>
+                        </el-table-column>
+                        <el-table-column prop="pub_date" label="创建时间" width="120"></el-table-column>
+                        <el-table-column label="操作" width="220">
+                            <template #default="{row}">
+                                <el-button type="primary" @click="onEditChapter(row)" :icon="Edit" circle plain></el-button>
+                                <el-button 
+                                    :type="row.state === '发布' ? 'warning' : 'success'" 
+                                    @click="toggleChapterState(row)"
+                                    size="small"
+                                    plain
+                                >
+                                    {{ row.state === '发布' ? '改为编辑中' : '发布' }}
+                                </el-button>
+                                <el-button type="danger" @click="onDelChapter(row)" :icon="Delete" circle plain></el-button>
+                            </template>
+                        </el-table-column>
+                        <template #empty>
+                            <div class="empty-box">
+                                <el-empty description="暂无章节，请点击上方按钮添加"></el-empty>
+                            </div>
+                        </template>
+                    </el-table>
+                    
+                    <el-pagination
+                        v-if="chapterTotal > 0"
+                        v-model:current-page="chapterCurrentPage"
+                        v-model:page-size="chapterPageSize"
+                        style="margin-top: 15px; text-align: right"
+                        background
+                        layout="prev, pager, next, total, sizes, jumper"
+                        :page-sizes="[5, 10, 15]"
+                        :total="chapterTotal"
+                        @current-change="handleChapterPageChange"
+                        @size-change="handleChapterSizeChange">
+                    </el-pagination>
                 </div>
             </el-form-item>
             
@@ -192,6 +348,12 @@ defineExpose({ open });
                 <el-button @click="drawer = false" style="margin-left: 10px;">取消</el-button>
             </el-form-item>
         </el-form>      
+        
+        <ChapterEdit 
+            ref="chapterEditRef" 
+            @add-chapter="handleAddChapter" 
+            @edit-chapter="handleEditChapter"
+        />
     </el-drawer> 
 </template>
 
@@ -251,11 +413,47 @@ defineExpose({ open });
   color: #86909c;
 }
 
-.editor-container {
+.chapter-section {
   width: 100%;
-  min-height: 300px;
+  padding: 16px;
+  background-color: #fafafa;
+  border-radius: 8px;
   border: 1px solid #e5e7eb;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.section-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+}
+
+.chapter-table {
+  background-color: #fff;
   border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+:deep(.chapter-table .el-table th) {
+  background-color: #fafafa !important;
+  font-weight: 500 !important;
+  color: #4e5969 !important;
+  border-bottom: 1px solid #f0f2f5 !important;
+}
+
+:deep(.chapter-table .el-table tr:hover > td) {
+  background-color: #f5f8ff !important;
+}
+
+.empty-box {
+  padding: 30px 0;
+  text-align: center;
 }
 
 .el-form-item:last-child {
