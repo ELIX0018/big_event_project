@@ -118,12 +118,35 @@ defineExpose({ open });
 <style scoped>
 .editor-container {
   width: 100%;
-  min-height: 300px;
+  height: 400px;
   border: 1px solid #e5e7eb;
   border-radius: 6px;
+  overflow: hidden;
+}
+
+:deep(.ql-container) {
+  height: calc(100% - 42px);
+  overflow-y: auto;
+}
+
+:deep(.ql-editor) {
+  min-height: 100%;
+  height: auto;
 }
 
 .el-form-item:last-child {
   margin-top: 20px;
+}
+
+:deep(.el-form-item) {
+  margin-bottom: 20px;
+}
+
+:deep(.el-input__wrapper) {
+  padding: 0 15px;
+}
+
+:deep(.el-input__inner) {
+  padding: 0;
 }
 </style>
