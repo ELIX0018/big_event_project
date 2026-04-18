@@ -200,6 +200,12 @@ const toggleChapterState = (row) => {
     ElMessage.success(`章节状态已修改为"${newState}"`);
 };
 
+// 下拉框修改章节状态
+const handleStateChange = (row) => {
+    saveChapters();
+    ElMessage.success(`章节状态已修改为"${row.state}"`);
+};
+
 const onPublish = (state) => {
     if (!formModel.value.title.trim()) {
         ElMessage.error('请输入文章标题');
@@ -306,18 +312,19 @@ defineExpose({ open });
                             </template>
                         </el-table-column>
                         <el-table-column prop="pub_date" label="创建时间" width="120"></el-table-column>
-                        <el-table-column label="操作" width="220">
+                        <el-table-column label="操作" width="250">
                             <template #default="{row}">
                                 <el-button type="primary" @click="onEditChapter(row)" :icon="Edit" circle plain></el-button>
-                                <el-button 
-                                    :type="row.state === '发布' ? 'warning' : 'success'" 
-                                    @click="toggleChapterState(row)"
+                                <el-select 
+                                    v-model="row.state" 
+                                    @change="handleStateChange(row)"
                                     size="small"
-                                    plain
+                                    style="width: 100px; margin-left: 8px;"
                                 >
-                                    {{ row.state === '发布' ? '改为编辑中' : '发布' }}
-                                </el-button>
-                                <el-button type="danger" @click="onDelChapter(row)" :icon="Delete" circle plain></el-button>
+                                    <el-option label="编辑中" value="编辑中"></el-option>
+                                    <el-option label="发布" value="发布"></el-option>
+                                </el-select>
+                                <el-button type="danger" @click="onDelChapter(row)" :icon="Delete" circle plain style="margin-left: 8px;"></el-button>
                             </template>
                         </el-table-column>
                         <template #empty>

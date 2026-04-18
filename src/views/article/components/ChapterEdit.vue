@@ -84,13 +84,6 @@ defineExpose({ open });
                 <el-input v-model="formModel.title" placeholder="请输入章节标题"></el-input>
             </el-form-item>
             
-            <el-form-item label="章节状态">
-                <el-select v-model="formModel.state" style="width: 200px;">
-                    <el-option label="编辑中" value="编辑中"></el-option>
-                    <el-option label="发布" value="发布"></el-option>
-                </el-select>
-            </el-form-item>
-            
             <el-form-item label="章节内容">
                 <div class="editor-container">
                     <quill-editor 
